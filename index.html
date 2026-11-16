@@ -197,6 +197,15 @@ textarea.input{min-height:110px;resize:vertical;line-height:1.6}
 .themes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .theme-opt{background:var(--field);border-radius:16px;padding:14px 6px;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13px;font-weight:500;color:var(--sub);text-align:center}
 .theme-opt[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent)}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.rule-row{display:flex;align-items:center;gap:2px}
+.rule-row .rule{flex:1;min-width:0}
+.star{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:var(--muted)}
+.star:hover{background:var(--field)}
+.star svg{width:20px;height:20px}
+.star[aria-pressed="true"]{color:var(--amber)}
+.star[aria-pressed="true"] svg{fill:currentColor}
+.rule-group{margin:8px 2px 2px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 
@@ -222,6 +231,7 @@ textarea.input{min-height:110px;resize:vertical;line-height:1.6}
 </div>
 <nav class="tabbar glassy" id="tabbar" aria-label="메뉴"></nav>
 <div id="sheetRoot"></div>
+<div class="sr-only" id="srLive" role="status" aria-live="polite"></div>
 <div class="toast" id="toast" hidden><span id="toastMsg"></span><button id="toastUndo">되돌리기</button></div>
 
 <script>
@@ -243,6 +253,7 @@ const ICON={
   records:'<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
   appeal:'<path d="M4 5h16v11H9l-5 4z"/><path d="M9 10h6"/>',
   gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+  star:'<path d="M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.8L12 16.9l-5.25 2.75 1-5.8L3.5 9.7l5.9-.9z"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   moon:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
   auto:'<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>'
@@ -325,7 +336,7 @@ const KEY='gm-demo-v2',PKEY='gm-demo-prefs-v2';
 function load(k){try{const v=localStorage.getItem(k);return v?JSON.parse(v):null}catch(e){return null}}
 function store(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 let S=load(KEY)||seed();
-const PDEF={teacher:'정하늘',sender:'school',sms:false,smsTo:'parent',recent:[],lastCls:'2-1',lastType:'minus',lastRule:null,me:'20315',recentSearch:[],theme:'light'};
+const PDEF={teacher:'정하늘',sender:'school',sms:false,smsTo:'parent',recent:[],lastCls:'2-1',lastType:'minus',lastRule:null,me:'20315',recentSearch:[],theme:'light',fav:[]};
 let P=Object.assign({},PDEF,load(PKEY)||{});
 if(!P.themeSet)P.theme='light'; // 직접 고른 적이 없으면 밝은 화면이 기본
 const save=()=>store(KEY,S), saveP=()=>store(PKEY,P);
@@ -348,6 +359,7 @@ const SENDERS={school:'학교 대표번호 · 051-000-0000 (예시)',office:'학
 /* ---------- 화면 상태 ---------- */
 const V={give:{cls:P.lastCls,sel:new Set(),type:P.lastType,rule:P.lastRule,pts:P.lastRule?rule(P.lastRule)?.pts:null,at:nowLocal(),q:''},
   q:'',sel:null,filter:'all',statCls:P.lastCls,rtype:'minus',rq:'',sfilter:'all',confirmReset:false};
+const BADGE_LABEL={'t-home':'처리할 이의신청','s-appeals':'새 이의신청 결과'};
 const TNAV=[['t-home','홈','home'],['t-vol','봉사','vol'],['t-give','부여','give'],['t-search','검색','search'],['t-rules','규정','rules']];
 const SNAV=[['s-home','홈','home'],['s-vol','봉사','vol'],['s-records','기록','records'],['s-appeals','이의신청','appeal'],['s-rules','규정','rules']];
 // 화면 상태는 페이지 안에 두고, 주소(#)는 따라가게만 함. 주소 변경이 막힌 환경에서도 메뉴가 동작하도록
@@ -365,7 +377,7 @@ function render(){
   const nav=role==='t'?TNAV:SNAV;
   const badge={ 't-home':S.appeals.filter(a=>a.to===P.teacher&&a.status==='pending').length,
     's-appeals':S.appeals.filter(a=>a.hb===P.me&&a.status!=='pending'&&!a.seen).length };
-  const navHTML=nav.map(([id,label,ic])=>`<button class="nav-i" data-act="nav" data-r="${id}" ${id===r?'aria-current="page"':''}>${svg(ic)}<span>${label}</span>${badge[id]?`<span class="badge">${badge[id]}</span>`:''}</button>`).join('');
+  const navHTML=nav.map(([id,label,ic])=>`<button class="nav-i" data-act="nav" data-r="${id}" ${id===r?'aria-current="page"':''}>${svg(ic)}<span>${label}</span>${badge[id]?`<span class="badge" aria-hidden="true">${badge[id]}</span><span class="sr-only">, ${BADGE_LABEL[id]} ${badge[id]}건</span>`:''}</button>`).join('');
   $('#side').innerHTML=navHTML;$('#tabbar').innerHTML=navHTML;
   const views={'t-home':vTHome,'t-give':vGive,'t-search':vSearch,'t-vol':vTVol,'t-rules':vRules,'s-home':vSHome,'s-records':vSRecords,'s-appeals':vSAppeals,'s-vol':vSVol,'s-rules':vRules};
   $('#main').innerHTML=views[r]();
@@ -414,7 +426,7 @@ function vTHome(){
       ${risk.length>8?`<p class="notice">상위 8명만 보여요. 전체 ${risk.length}명</p>`:''}
     </section>
     <section class="card">
-      <div class="card-h"><h2>반 통계</h2></div>
+      <div class="card-h"><h2>반 통계</h2><button class="link" data-act="csv" data-c="${c}">엑셀로 받기</button></div>
       <div class="pills">${CLASSES.map(k=>`<button class="pill" data-act="statCls" data-c="${k}" aria-pressed="${k===c}">${clsName(k)}</button>`).join('')}</div>
       <div class="stats">
         <div class="stat"><div class="k">상점 합계</div><div class="v plus">+${P_}</div></div>
@@ -428,8 +440,7 @@ function vTHome(){
   </div>
   <section class="card"><div class="card-h"><h2>최근 내가 부여한 기록</h2><button class="link" data-act="nav" data-r="t-give">부여하기</button></div>
     <div class="list">${mine.length?mine.map(r=>recRow(r,{showStudent:true})).join(''):'<p class="empty">아직 부여한 기록이 없어요.</p>'}</div></section>
-  ${notice}
-  <div><button class="btn sm danger" data-act="reset">${V.confirmReset?'한 번 더 누르면 처음 상태로 돌아가요':'데모 데이터 초기화'}</button></div>`;
+  ${notice}`;
 }
 
 /* 교사 · 부여 */
@@ -437,12 +448,19 @@ function giveRules(){
   const g=V.give, q=g.q.trim();
   let list=RULES.filter(r=>r.type===g.type);
   if(q) list=list.filter(r=>String(r.no)===q||r.text.includes(q)||r.cat.includes(q));
-  const rec=P.recent.filter(id=>list.some(r=>r.id===id));
-  const ordered=[...rec.map(rule),...list.filter(r=>!rec.includes(r.id))];
-  if(!ordered.length) return '<p class="empty">맞는 항목이 없어요. 번호나 다른 낱말로 찾아보세요.</p>';
-  return ordered.map(r=>`<button class="rule" data-act="grule" data-id="${r.id}" aria-pressed="${g.rule===r.id}">
+  if(!list.length) return '<p class="empty">맞는 항목이 없어요. 번호나 다른 낱말로 찾아보세요.</p>';
+  // 순서: 즐겨찾기 → 최근 쓴 사유 → 나머지
+  const has=id=>list.some(r=>r.id===id), favs=(P.fav||[]).filter(has);
+  const rec=P.recent.filter(id=>has(id)&&!favs.includes(id));
+  const rest=list.filter(r=>!favs.includes(r.id)&&!rec.includes(r.id));
+  const row=r=>`<div class="rule-row"><button class="rule" data-act="grule" data-id="${r.id}" aria-pressed="${g.rule===r.id}">
     <span class="no">${r.no}</span><span class="tx">${rec.includes(r.id)?'<span class="recent-tag">최근</span>':''}${esc(r.text)}<small>${esc(r.cat)}</small></span>
-    <span class="p ${r.type}">${r.type==='plus'?'+':'−'}${r.pts}</span></button>`).join('');
+    <span class="p ${r.type}">${r.type==='plus'?'+':'−'}${r.pts}</span></button>
+    <button class="star" data-act="gfav" data-id="${r.id}" aria-pressed="${favs.includes(r.id)}" aria-label="즐겨찾기: ${esc(r.text)}" title="즐겨찾기">${svg('star')}</button></div>`;
+  let h='';
+  if(favs.length) h+='<div class="flabel rule-group">즐겨찾기</div>'+favs.map(id=>row(rule(id))).join('')+'<div class="flabel rule-group">나머지 항목</div>';
+  else if(!q) h+='<p class="notice" style="margin:0 2px 4px">별을 누르면 자주 쓰는 사유를 맨 위에 고정해요.</p>';
+  return h+[...rec.map(rule),...rest].map(row).join('');
 }
 function giveSum(){
   const g=V.give, n=g.sel.size, r=rule(g.rule);
@@ -517,7 +535,7 @@ function vSearch(){
   if(V.sel){const s=stu(V.sel);if(s){const rs=filtered(s.hb,V.filter);return `
     <div><button class="link" data-act="back">← 검색으로</button></div>
     <h1 class="title">${esc(s.name)}</h1><p class="lead">${s.hb} · ${clsName(s.cls)} ${s.no}번</p>
-    <section class="card">${stuSummary(s)}</section>
+    <section class="card">${stuSummary(s)}<button class="btn primary block" data-act="giveTo" data-hb="${s.hb}">이 학생에게 부여</button></section>
     <section class="card"><div class="card-h"><h2>기록</h2>${filterSeg('filter',V.filter)}</div>
       <div class="list">${rs.length?rs.map(r=>recRow(r)).join(''):'<p class="empty">기록이 없어요.</p>'}</div></section>`}}
   return `<h1 class="title">학생 검색</h1>
@@ -603,13 +621,35 @@ function vSVol(){
 }
 
 /* ---------- 시트 ---------- */
-let sheetClose=null;
-function sheet(html){
-  $('#sheetRoot').innerHTML=`<div class="scrim" data-act="scrim"><div class="sheet glassy" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div></div>`;
-  const f=$('#sheetRoot').querySelector('textarea,input,select,button:not([data-act="close"])');
-  setTimeout(()=>f&&f.focus({preventScroll:true}),30);
+/* 창이 열려 있는 동안 뒤 화면은 조작·낭독되지 않게(inert) 하고, 닫으면 창을 연 버튼으로 포커스를 돌려놓음 */
+let lastFocus=null;
+const FOCUSABLE='button:not([disabled]),input:not([disabled]),select,textarea,a[href],[tabindex]:not([tabindex="-1"])';
+function selectorFor(el){
+  if(!el||el===document.body)return null; if(el.id)return '#'+CSS.escape(el.id);
+  const parts=Object.entries(el.dataset||{}).filter(([k])=>k!=='sure').map(([k,v])=>`[data-${k.replace(/[A-Z]/g,m=>'-'+m.toLowerCase())}="${CSS.escape(v)}"]`);
+  return parts.length?parts.join(''):null;
 }
-function closeSheet(){$('#sheetRoot').innerHTML=''}
+function setInert(on){['header.top','.app','#tabbar'].forEach(s=>{const e=$(s);if(!e)return;if(on)e.setAttribute('inert','');else e.removeAttribute('inert')})}
+function sheet(html){
+  const root=$('#sheetRoot'), wasOpen=!!root.innerHTML;
+  const keep=wasOpen?selectorFor(document.activeElement):null;
+  if(!wasOpen){const a=document.activeElement;lastFocus=a&&a!==document.body?{el:a,sel:selectorFor(a)}:null}
+  root.innerHTML=`<div class="scrim" data-act="scrim"><div class="sheet glassy" role="dialog" aria-modal="true" tabindex="-1"><div class="grab"></div>${html}</div></div>`;
+  const dlg=root.querySelector('.sheet'); dlg.setAttribute('aria-label',dlg.querySelector('h3')?.textContent||'창');
+  setInert(true);
+  const f=(keep&&dlg.querySelector(keep))||dlg.querySelector('textarea,input,select,button:not([data-act="close"])')||dlg;
+  setTimeout(()=>f.focus({preventScroll:true}),30);
+}
+function closeSheet(restore=true){
+  const root=$('#sheetRoot'); if(!root.innerHTML)return;
+  root.innerHTML=''; setInert(false);
+  const lf=lastFocus; lastFocus=null; if(!restore)return;
+  setTimeout(()=>{ // 화면을 다시 그린 뒤에 같은 버튼을 찾아 포커스
+    let t=lf&&lf.el.isConnected?lf.el:(lf&&lf.sel?document.querySelector(lf.sel):null);
+    if(!t||t.disabled){t=$('#main h1');if(t)t.setAttribute('tabindex','-1')}
+    t&&t.focus({preventScroll:true});
+  },0);
+}
 function recDetail(r){const s=stu(r.hb),R=rule(r.rule);return `<dl class="kv"><dt>학생</dt><dd>${esc(stuLabel(s))}</dd><dt>항목</dt><dd>${R.no}. ${esc(R.text)}</dd>
   <dt>점수</dt><dd class="${r.type}" style="font-weight:700">${r.type==='plus'?'상점':'벌점'} ${ptsTxt(r)}</dd><dt>일시</dt><dd>${fmt(r.at)}</dd><dt>부여</dt><dd>${esc(r.by)} 선생님</dd>
   <dt>문자</dt><dd>${r.sms?'보냄':'안 보냄'}</dd>${r.canceled?`<dt>취소</dt><dd>${esc(r.canceled.reason)} · ${fmt(r.canceled.at)}</dd>`:''}</dl>`}
@@ -619,6 +659,9 @@ const SH={
     <div><div class="flabel" style="margin-bottom:8px">화면 테마</div>
     <div class="themes">${['light','dark','system'].map(t=>`<button class="theme-opt" data-act="setTheme" data-t="${t}" aria-pressed="${P.theme===t}">${svg(THEMES[t][0])}<span>${THEMES[t][1]}</span></button>`).join('')}</div></div>
     <p class="notice">고른 테마는 이 기기에 저장돼요.</p>
+    <div><div class="flabel" style="margin-bottom:8px">데모 데이터</div>
+    <p class="notice" style="margin:0 0 10px">예시 학생, 기록, 이의신청, 봉사를 처음 상태로 되돌려요. 테마와 즐겨찾기 같은 내 설정은 그대로예요.</p>
+    <button class="btn danger block" data-act="reset">${V.confirmReset?'한 번 더 누르면 처음 상태로 돌아가요':'데모 데이터 초기화'}</button></div>
     <button class="btn block" data-act="close">닫기</button>`)},
   rec(id){const r=rec(id),ap=appealOf(id);sheet(`<h3>기록 상세</h3>${recDetail(r)}
     ${ap?`<div class="quote"><b>이의신청 (${AST[ap.status][1]})</b>\n${esc(ap.body)}</div>`:''}
@@ -671,10 +714,34 @@ const SH={
     <button class="btn block" data-act="close">닫기</button>`)}
 };
 
+/* ---------- 엑셀(CSV) 내려받기 ---------- */
+function csvCell(v){v=String(v??'');return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
+function exportClassCSV(c){
+  const hbs=new Set(S.students.filter(s=>s.cls===c).map(s=>s.hb));
+  const rs=S.records.filter(r=>hbs.has(r.hb)).sort((a,b)=>b.at.localeCompare(a.at));
+  const head=['일시','학번','이름','구분','항목 번호','항목','점수','부여 교사','문자','상태'];
+  const rows=rs.map(r=>{const s=stu(r.hb),R=rule(r.rule);return [r.at.replace('T',' '),s.hb,s.name,r.type==='plus'?'상점':'벌점',R.no,R.text,(r.type==='plus'?'':'-')+r.pts,r.by,r.sms?'보냄':'안 보냄',r.canceled?`취소(${r.canceled.reason})`:'정상']});
+  // 엑셀이 한글을 깨뜨리지 않도록 맨 앞에 BOM을 붙임
+  const text='﻿'+[head,...rows].map(row=>row.map(csvCell).join(',')).join('\r\n');
+  const name=`그린마일리지_${clsName(c).replace(/ /g,'')}_${nowLocal().slice(0,10)}.csv`;
+  let inFrame=false;try{inFrame=window.self!==window.top}catch(e){inFrame=true}
+  if(inFrame){toast('미리보기 화면에서는 내려받기가 막혀 있어요. GitHub 사이트에서 받아 주세요.');return}
+  const url=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));
+  const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),2000);
+  toast(`${clsName(c)} 기록 ${rs.length}건을 엑셀 파일로 내려받았어요.`);
+}
+
 /* ---------- 토스트 ---------- */
 let toastT,undoFn=null;
+function hideToastLater(ms){clearTimeout(toastT);toastT=setTimeout(()=>{$('#toast').hidden=true;undoFn=null},ms)}
 function toast(msg,undo){undoFn=undo||null;$('#toastMsg').textContent=msg;$('#toastUndo').hidden=!undo;$('#toast').hidden=false;
-  clearTimeout(toastT);toastT=setTimeout(()=>{$('#toast').hidden=true;undoFn=null},6000)}
+  // 화면 낭독기가 읽도록 항상 있는 알림 영역에 같은 내용을 넣음
+  const L=$('#srLive');L.textContent='';setTimeout(()=>{L.textContent=msg+(undo?' 되돌리기 버튼으로 취소할 수 있어요.':'')},60);
+  hideToastLater(6000)}
+// 알림 위에 마우스를 올리거나 키보드로 들어가 있는 동안은 사라지지 않음
+['mouseenter','focusin'].forEach(ev=>$('#toast').addEventListener(ev,()=>clearTimeout(toastT)));
+['mouseleave','focusout'].forEach(ev=>$('#toast').addEventListener(ev,()=>{if(!$('#toast').hidden)hideToastLater(4000)}));
 $('#toastUndo').onclick=()=>{const f=undoFn;undoFn=null;$('#toast').hidden=true;f&&f()};
 
 /* ---------- 이벤트 ---------- */
@@ -685,7 +752,7 @@ document.addEventListener('click',e=>{
   switch(a){
     case 'scrim': if(e.target===el) closeSheet(); return;
     case 'close': closeSheet(); return;
-    case 'nav': closeSheet(); go(el.dataset.r); return;
+    case 'nav': closeSheet(false); go(el.dataset.r); return;
     case 'role': go(el.dataset.r==='t'?'t-home':'s-home'); return;
     case 'settings': SH.settings(); return;
     case 'setTheme': P.theme=el.dataset.t; P.themeSet=true; saveP(); applyTheme(); SH.settings(); return;
@@ -704,9 +771,13 @@ document.addEventListener('click',e=>{
     case 'volT': SH.volT(id); return;
     case 'volS': SH.volS(id); return;
     case 'appealNew': SH.appealNew(id); return;
-    case 'reset': if(!V.confirmReset){V.confirmReset=true;break}
-      S=seed();save();V.confirmReset=false;V.give.sel.clear();V.sel=null;toast('데모 데이터를 처음 상태로 돌렸어요.');break;
+    case 'reset': if(!V.confirmReset){V.confirmReset=true;SH.settings();return}
+      S=seed();save();V.confirmReset=false;V.give.sel.clear();V.sel=null;closeSheet(false);render();toast('데모 데이터를 처음 상태로 돌렸어요.');return;
     /* 부여 */
+    case 'gfav': { P.fav=(P.fav||[]).includes(id)?P.fav.filter(x=>x!==id):[...(P.fav||[]),id]; saveP();
+      $('#ruleList').innerHTML=giveRules(); document.querySelector(`[data-act="gfav"][data-id="${id}"]`)?.focus({preventScroll:true}); return; }
+    case 'giveTo': { const s=stu(el.dataset.hb); g.cls=s.cls; g.sel=new Set([s.hb]); P.lastCls=s.cls; saveP(); go('t-give'); return; }
+    case 'csv': exportClassCSV(el.dataset.c); return;
     case 'gcls': g.cls=el.dataset.c; P.lastCls=g.cls; saveP(); break;
     case 'gtile': { const h=el.dataset.hb; g.sel.has(h)?g.sel.delete(h):g.sel.add(h);
       el.setAttribute('aria-pressed',g.sel.has(h)); updGive(); return; }
@@ -790,7 +861,17 @@ document.addEventListener('change',e=>{
   else if(t.id==='meSel'){P.me=t.value;saveP();render()}
   else if(t.id==='gteacher'){render()}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#sheetRoot').innerHTML)closeSheet()});
+document.addEventListener('keydown',e=>{
+  const dlg=$('#sheetRoot .sheet'); if(!dlg)return;
+  if(e.key==='Escape'){closeSheet();return}
+  if(e.key!=='Tab')return; // Tab이 창 안에서만 돌게 함
+  const f=[...dlg.querySelectorAll(FOCUSABLE)].filter(x=>x.getClientRects().length);
+  if(!f.length){e.preventDefault();dlg.focus();return}
+  const first=f[0],last=f[f.length-1],cur=document.activeElement;
+  if(!dlg.contains(cur)||cur===dlg){e.preventDefault();(e.shiftKey?last:first).focus();return}
+  if(e.shiftKey&&cur===first){e.preventDefault();last.focus()}
+  else if(!e.shiftKey&&cur===last){e.preventDefault();first.focus()}
+});
 window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(!validRoute(h)||h===CUR)return;CUR=h;closeSheet();render();window.scrollTo(0,0)});
 if(/Firefox\//.test(navigator.userAgent))document.documentElement.classList.add('ff');
 document.getElementById('settingsBtn').innerHTML=svg('gear');
